@@ -1,0 +1,867 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>每日焦點新聞自動影音報導系統 — 完整架構與流程介紹</title>
+  <style>
+    /* ========================================================================
+       全系統色彩變數與排版基礎（延續電視台深海子午藍與新聞紅視覺系統）
+       ======================================================================== */
+    :root {
+      --bg-top: #040914;
+      --bg-mid: #0a1931;
+      --bg-bottom: #060f20;
+      --card-bg: rgba(12, 24, 46, 0.88);
+      --card-deep: rgba(7, 15, 30, 0.94);
+      --border-soft: rgba(148, 163, 184, 0.22);
+      --news-red: #e11d48;
+      --news-red-soft: rgba(225, 29, 72, 0.16);
+      --amber-gold: #f59e0b;
+      --amber-soft: rgba(245, 158, 11, 0.15);
+      --tech-cyan: #06b6d4;
+      --tech-cyan-soft: rgba(6, 182, 212, 0.15);
+      --emerald: #10b981;
+      --emerald-soft: rgba(16, 185, 129, 0.15);
+      --sky-blue: #38bdf8;
+      --text-primary: #f8fafc;
+      --text-secondary: #cbd5e1;
+      --text-muted: #94a3b8;
+      --font-sans: "Noto Sans TC", "Microsoft JhengHei", "PingFang TC", sans-serif;
+      --font-mono: "Consolas", "Noto Sans TC", monospace;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: var(--font-sans);
+      color: var(--text-primary);
+      background:
+        radial-gradient(circle at 15% 10%, rgba(6, 182, 212, 0.12), transparent 40%),
+        radial-gradient(circle at 85% 20%, rgba(225, 29, 72, 0.12), transparent 38%),
+        linear-gradient(180deg, var(--bg-top) 0%, var(--bg-mid) 50%, var(--bg-bottom) 100%);
+      line-height: 1.75;
+      min-height: 100vh;
+      /* 背景科技座標網格線 */
+      background-attachment: fixed;
+    }
+
+    .grid-overlay {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      background-image:
+        linear-gradient(to right, rgba(148, 163, 184, 0.04) 1px, transparent 1px),
+        linear-gradient(to bottom, rgba(148, 163, 184, 0.04) 1px, transparent 1px);
+      background-size: 64px 64px;
+      z-index: 0;
+    }
+
+    .container {
+      position: relative;
+      z-index: 1;
+      max-width: 1140px;
+      margin: 0 auto;
+      padding: 36px 24px 72px;
+    }
+
+    /* ========================================================================
+       頂部電視台播報列與 Hero 區塊
+       ======================================================================== */
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 14px 20px;
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      margin-bottom: 28px;
+    }
+
+    .topbar-left {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-wrap: wrap;
+    }
+
+    .live-badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 6px 14px;
+      background: var(--news-red);
+      color: #ffffff;
+      font-weight: 800;
+      font-size: 0.9rem;
+      border-radius: 8px;
+      letter-spacing: 0.5px;
+    }
+
+    .live-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #ffffff;
+      box-shadow: 0 0 8px #ffffff;
+    }
+
+    .brand-sub {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      color: var(--text-muted);
+      letter-spacing: 1.5px;
+      font-weight: 700;
+    }
+
+    .date-pill {
+      font-family: var(--font-mono);
+      font-size: 0.9rem;
+      font-weight: 700;
+      color: var(--sky-blue);
+      padding: 6px 14px;
+      border-radius: 8px;
+      background: rgba(15, 32, 62, 0.9);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .hero {
+      background: var(--card-bg);
+      border: 1px solid var(--border-soft);
+      border-top: 4px solid var(--news-red);
+      border-radius: 20px;
+      padding: 36px 32px;
+      margin-bottom: 32px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.35);
+    }
+
+    .hero-eyebrow {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 700;
+      color: var(--tech-cyan);
+      background: var(--tech-cyan-soft);
+      border: 1px solid rgba(6, 182, 212, 0.4);
+      padding: 4px 12px;
+      border-radius: 999px;
+      margin-bottom: 14px;
+    }
+
+    .hero h1 {
+      font-size: clamp(1.75rem, 3.2vw, 2.55rem);
+      font-weight: 900;
+      line-height: 1.3;
+      margin-bottom: 14px;
+      letter-spacing: -0.5px;
+    }
+
+    .hero p {
+      font-size: 1.05rem;
+      color: var(--text-secondary);
+      max-width: 860px;
+      margin-bottom: 28px;
+    }
+
+    /* 四大關鍵 KPI 卡片 */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+    }
+
+    .kpi-card {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .kpi-card.gold { border-left: 4px solid var(--amber-gold); }
+    .kpi-card.cyan { border-left: 4px solid var(--tech-cyan); }
+    .kpi-card.red { border-left: 4px solid var(--news-red); }
+    .kpi-card.green { border-left: 4px solid var(--emerald); }
+
+    .kpi-label {
+      font-size: 0.85rem;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+    }
+
+    .kpi-value {
+      font-family: var(--font-mono);
+      font-size: 1.55rem;
+      font-weight: 900;
+      color: var(--text-primary);
+    }
+
+    .kpi-sub {
+      font-size: 0.82rem;
+      color: var(--text-secondary);
+      margin-top: 4px;
+    }
+
+    /* ========================================================================
+       共通章節標題與卡片樣式
+       ======================================================================== */
+    section {
+      margin-bottom: 40px;
+    }
+
+    .section-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      margin-bottom: 18px;
+    }
+
+    .section-num {
+      font-family: var(--font-mono);
+      font-size: 0.85rem;
+      font-weight: 800;
+      color: #040914;
+      background: var(--sky-blue);
+      padding: 4px 10px;
+      border-radius: 6px;
+    }
+
+    .section-header h2 {
+      font-size: 1.45rem;
+      font-weight: 800;
+      color: var(--text-primary);
+    }
+
+    .panel {
+      background: var(--card-bg);
+      border: 1px solid var(--border-soft);
+      border-radius: 18px;
+      padding: 26px;
+    }
+
+    /* 一、音訊驅動視覺三步驟 */
+    .sync-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 18px;
+      margin-top: 16px;
+    }
+
+    .sync-card {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 20px;
+    }
+
+    .sync-step {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      font-weight: 800;
+      color: var(--amber-gold);
+      margin-bottom: 8px;
+    }
+
+    .sync-card h3 {
+      font-size: 1.1rem;
+      margin-bottom: 8px;
+      color: var(--text-primary);
+    }
+
+    .sync-card p {
+      font-size: 0.92rem;
+      color: var(--text-secondary);
+    }
+
+    /* 二、技術堆疊表格 */
+    .table-wrap {
+      overflow-x: auto;
+    }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.94rem;
+    }
+
+    th, td {
+      padding: 14px 16px;
+      text-align: left;
+      border-bottom: 1px solid var(--border-soft);
+      vertical-align: top;
+    }
+
+    th {
+      background: var(--card-deep);
+      color: var(--sky-blue);
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    td strong {
+      color: var(--text-primary);
+    }
+
+    code {
+      font-family: var(--font-mono);
+      font-size: 0.85em;
+      background: rgba(56, 189, 248, 0.12);
+      color: var(--sky-blue);
+      padding: 2px 6px;
+      border-radius: 5px;
+    }
+
+    /* 三、七階段流程圖與卡片 */
+    .svg-box {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 18px;
+      margin-bottom: 22px;
+      overflow-x: auto;
+    }
+
+    .stage-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 16px;
+    }
+
+    .stage-card {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .stage-badge {
+      display: inline-block;
+      font-family: var(--font-mono);
+      font-size: 0.78rem;
+      font-weight: 800;
+      padding: 3px 10px;
+      border-radius: 999px;
+      margin-bottom: 8px;
+      background: var(--tech-cyan-soft);
+      color: var(--tech-cyan);
+      border: 1px solid rgba(6, 182, 212, 0.35);
+    }
+
+    .stage-card h3 {
+      font-size: 1.05rem;
+      margin-bottom: 8px;
+    }
+
+    .stage-card p {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    /* 四、9:16 電視台畫面結構與六大章節 */
+    .layout-split {
+      display: grid;
+      grid-template-columns: 330px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 860px) {
+      .layout-split {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .chapter-list {
+      display: grid;
+      gap: 12px;
+    }
+
+    .chapter-item {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 12px;
+      padding: 14px 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+
+    .chapter-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+
+    .chapter-title {
+      font-weight: 800;
+      font-size: 1rem;
+    }
+
+    .chapter-time {
+      font-family: var(--font-mono);
+      font-size: 0.82rem;
+      color: var(--amber-gold);
+      background: var(--amber-soft);
+      padding: 2px 8px;
+      border-radius: 6px;
+    }
+
+    .chapter-desc {
+      font-size: 0.9rem;
+      color: var(--text-secondary);
+    }
+
+    /* 五、實測成品檔案與自動化資產 */
+    .asset-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+      gap: 16px;
+      margin-top: 18px;
+    }
+
+    .asset-box {
+      background: var(--card-deep);
+      border: 1px solid var(--border-soft);
+      border-radius: 14px;
+      padding: 18px 20px;
+    }
+
+    .asset-box h3 {
+      font-size: 1.02rem;
+      color: var(--emerald);
+      margin-bottom: 8px;
+    }
+
+    .asset-box ul {
+      padding-left: 18px;
+      color: var(--text-secondary);
+      font-size: 0.9rem;
+    }
+
+    .asset-box li {
+      margin-bottom: 6px;
+    }
+
+    footer {
+      text-align: center;
+      color: var(--text-muted);
+      font-size: 0.88rem;
+      padding-top: 18px;
+      border-top: 1px solid var(--border-soft);
+    }
+
+    /* 友善列印樣式 */
+    @media print {
+      body {
+        background: #ffffff;
+        color: #0f172a;
+      }
+      .grid-overlay {
+        display: none;
+      }
+      .panel, .hero, .topbar, .kpi-card, .sync-card, .stage-card, .chapter-item, .asset-box, .svg-box {
+        background: #ffffff !important;
+        color: #0f172a !important;
+        border-color: #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      p, td, li, .chapter-desc, .kpi-label, .kpi-sub {
+        color: #334155 !important;
+      }
+      code {
+        background: #f1f5f9 !important;
+        color: #0369a1 !important;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="grid-overlay"></div>
+
+  <main class="container">
+    <!-- 頂部新聞台標誌列 -->
+    <header class="topbar">
+      <div class="topbar-left">
+        <span class="live-badge"><span class="live-dot"></span>LIVE ‧ 技術架構白皮書</span>
+        <span class="brand-sub">DAILY NEWS MOTION CANVAS PIPELINE</span>
+      </div>
+      <span class="date-pill">2026.11.30 ‧ SYSTEM ARCHITECTURE</span>
+    </header>
+
+    <!-- 主視覺標題區 -->
+    <section class="hero">
+      <span class="hero-eyebrow">AUTOMATED 9:16 BROADCAST SYSTEM</span>
+      <h1>每日焦點新聞自動影音報導系統 — 完整架構與製作流程</h1>
+      <p>
+        結合即時網路新聞檢索、神經網路女主播語音合成、Python 數位訊號程式化新聞底樂、Motion Canvas 動態向量資訊圖表，以及瀏覽器視覺驗收與 30 FPS MP4 自動匯出；將傳統新聞剪輯室濃縮成每日上午 9:00 自動執行的端到端程式化製播流水線。
+      </p>
+
+      <div class="kpi-grid">
+        <div class="kpi-card gold">
+          <div class="kpi-label">目標報導總時長</div>
+          <div class="kpi-value">~90 秒（88.5s）</div>
+          <div class="kpi-sub">自然語速校時鎖定 86 ~ 94 秒</div>
+        </div>
+        <div class="kpi-card cyan">
+          <div class="kpi-label">畫布與成品輸出</div>
+          <div class="kpi-value">1080×1920 ‧ 30fps</div>
+          <div class="kpi-sub">H.264 視訊 ＋ AAC 雙聲道音軌 MP4</div>
+        </div>
+        <div class="kpi-card red">
+          <div class="kpi-label">旁白與同步字幕</div>
+          <div class="kpi-value">14 句 / 28 條 SRT</div>
+          <div class="kpi-sub">台灣女主播 ＋ 48kHz 新聞室底樂</div>
+        </div>
+        <div class="kpi-card green">
+          <div class="kpi-label">自動化排程週期</div>
+          <div class="kpi-value">每日 09:00</div>
+          <div class="kpi-sub">Asia/Taipei ‧ 檔名強制含日期時間</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 一、核心設計理念 -->
+    <section>
+      <div class="section-header">
+        <span class="section-num">01</span>
+        <h2>核心設計理念：音訊驅動視覺（Audio-Driven Timeline）</h2>
+      </div>
+      <div class="panel">
+        <p style="color: var(--text-secondary);">
+          傳統影片若先做動畫再配音，常發生「畫面播完旁白還沒講完」或字幕漂移。本系統採取反向的<strong>「音訊驅動視覺」</strong>架構，以真實語音毫秒長度作為唯一時間真理來源（Single Source of Truth）：
+        </p>
+        <div class="sync-grid">
+          <div class="sync-card">
+            <div class="sync-step">STEP 01 ‧ 真實音訊量測</div>
+            <h3>逐句配音與 ffprobe 精準測時</h3>
+            <p>
+              將 14 句播報稿逐句合成為 48kHz WAV 並切除頭尾底噪靜音，透過 <code>ffprobe</code> 量測每句真實秒數，若總長偏離 86~94 秒便在 <code>0% ~ +12%</code> 自然語速內自動微調重算。
+            </p>
+          </div>
+          <div class="sync-card">
+            <div class="sync-step">STEP 02 ‧ 匯出強型別時間軸</div>
+            <h3>自動產出 newsTiming.ts 與 SRT</h3>
+            <p>
+              依取樣點精準對齊人聲與新聞室底樂，同時依照各句內雙段字幕字數權重切分時間，輸出標準 UTF-8 <code>.srt</code> 及 Motion Canvas 專屬的 <code>src/data/newsTiming.ts</code>。
+            </p>
+          </div>
+          <div class="sync-card">
+            <div class="sync-step">STEP 03 ‧ 協程平行同步驅動</div>
+            <h3>ChapterTimer 防漂移對時引擎</h3>
+            <p>
+              <code>scene.tsx</code> 透過 <code>all()</code> 平行啟動主視覺、28 條字幕、四段導覽條、LIVE 脈衝與跑馬燈協程；每章皆以 <code>ChapterTimer</code> 補齊剩餘秒數，實現零誤差音畫同步。
+            </p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 二、軟體與技術堆疊 -->
+    <section>
+      <div class="section-header">
+        <span class="section-num">02</span>
+        <h2>使用的軟體、套件與核心技術堆疊</h2>
+      </div>
+      <div class="panel table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>功能模組</th>
+              <th>使用軟體 / 技術</th>
+              <th>在本系統中的關鍵角色與規格</th>
+            </tr>
+          </thead>
+          <tbody>
+            <tr>
+              <td><strong>動態圖像引擎</strong></td>
+              <td><strong>Motion Canvas 3.17.2</strong><br /><code>@motion-canvas/2d</code> ‧ <code>core</code> ‧ <code>ffmpeg</code><br />TypeScript 5.6 ＋ Vite 5.4</td>
+              <td>以 JSX 與 Generator 協程繪製 <code>1080×1920</code> 向量資訊圖表（長條圖、垂直時程軸、比例條、折線圖、即時跑馬燈與字幕框），提供即時預覽伺服器與逐幀影片渲染。</td>
+            </tr>
+            <tr>
+              <td><strong>神經網路語音（TTS）</strong></td>
+              <td><strong>Python 3.13</strong> ＋ <code>edge-tts</code><br />（主聲線 <code>zh-TW-HsiaoChenNeural</code>）</td>
+              <td>合成專業自然台灣女主播語音，備援 <code>zh-TW-HsiaoYuNeural</code> 與本機 Windows SAPI；支援 JSON 規格輸入與自動語速校時。</td>
+            </tr>
+            <tr>
+              <td><strong>數位音訊底樂（DSP）</strong></td>
+              <td><code>numpy</code> ＋ <code>scipy</code>（Butterworth 濾波器）</td>
+              <td>純程式化生成 48kHz 立體聲新聞室底樂：Cm7-Ab-Bb-Gm 650Hz 低通濾波和弦墊音（避開人聲中頻）、112 BPM 脈動節拍、開播 C5-G5-C6 三音符鐘琴、章節過場音與片尾淡出。</td>
+            </tr>
+            <tr>
+              <td><strong>廣播級混音與驗證</strong></td>
+              <td><strong>FFmpeg</strong> ＆ <strong>FFprobe</strong></td>
+              <td>人聲 80Hz 高通濾波＋動態壓縮，底樂壓低至 <code>-21 dB</code> 混音，以 <code>loudnorm (I=-16 LUFS)</code> 輸出 192kbps MP3；匯出 MP4 後檢驗視訊／音訊串流（缺音軌時自動補混音）。</td>
+            </tr>
+            <tr>
+              <td><strong>中文字型渲染</strong></td>
+              <td><code>Noto Sans TC</code> ‧ <code>Microsoft JhengHei</code> ‧ <code>Consolas</code></td>
+              <td>本機 TrueType 繁體中文粗體呈現標題與字幕，等寬字體呈現日期、票數與金融數字，確保跨章節無方框缺字。</td>
+            </tr>
+            <tr>
+              <td><strong>自動化與視覺驗收</strong></td>
+              <td><strong>Antigravity 固定技能</strong> ‧ <strong>Cron 排程</strong> ‧ <strong>瀏覽器驗證代理</strong></td>
+              <td>封裝 <code>daily-news-motion-canvas</code> 七階段 SOP，每日上午 9:00（<code>Asia/Taipei</code>）自動執行，並於瀏覽器進行多時間點截圖驗收與自動點擊 <code>RENDER</code> 匯出 MP4。</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- 三、七階段完整製作流程 -->
+    <section>
+      <div class="section-header">
+        <span class="section-num">03</span>
+        <h2>七階段全自動化製作流程（含視覺驗收閉環）</h2>
+      </div>
+      <div class="panel">
+        <!-- 內嵌高畫質 SVG 流程圖 -->
+        <div class="svg-box">
+          <svg viewBox="0 0 1060 270" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="每日新聞影音自動化七階段流程圖">
+            <defs>
+              <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+              </marker>
+              <marker id="arrow-red" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+                <path d="M 0 1 L 10 5 L 0 9 z" fill="#e11d48" />
+              </marker>
+            </defs>
+
+            <!-- 上排：階段 1 -> 2 -> 3 -> 4 -->
+            <rect x="15" y="24" width="220" height="78" rx="12" fill="#070f1e" stroke="#f59e0b" stroke-width="2" />
+            <text x="125" y="52" text-anchor="middle" fill="#f59e0b" font-size="13" font-weight="800">階段 1 ‧ 上網檢索彙整</text>
+            <text x="125" y="74" text-anchor="middle" fill="#f8fafc" font-size="13">取得 YYYY-MM-DD_HHMM</text>
+            <text x="125" y="92" text-anchor="middle" fill="#cbd5e1" font-size="12">產出台灣＋全球綜合報告.md</text>
+
+            <line x1="235" y1="63" x2="279" y2="63" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="285" y="24" width="220" height="78" rx="12" fill="#070f1e" stroke="#06b6d4" stroke-width="2" />
+            <text x="395" y="52" text-anchor="middle" fill="#06b6d4" font-size="13" font-weight="800">階段 2 ‧ 旁白底樂與字幕</text>
+            <text x="395" y="74" text-anchor="middle" fill="#f8fafc" font-size="13">14 句女主播配音＋DSP 底樂</text>
+            <text x="395" y="92" text-anchor="middle" fill="#cbd5e1" font-size="12">輸出 MP3 / 28 條 SRT / Timing</text>
+
+            <line x1="505" y1="63" x2="549" y2="63" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="555" y="24" width="220" height="78" rx="12" fill="#070f1e" stroke="#38bdf8" stroke-width="2" />
+            <text x="665" y="52" text-anchor="middle" fill="#38bdf8" font-size="13" font-weight="800">階段 3 ‧ 撰寫動態場景</text>
+            <text x="665" y="74" text-anchor="middle" fill="#f8fafc" font-size="13">1080×1920 電視台版面與圖表</text>
+            <text x="665" y="92" text-anchor="middle" fill="#cbd5e1" font-size="12">同步備份當日 scene.tsx 快照</text>
+
+            <line x1="775" y1="63" x2="819" y2="63" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="825" y="24" width="220" height="78" rx="12" fill="#070f1e" stroke="#94a3b8" stroke-width="2" />
+            <text x="935" y="52" text-anchor="middle" fill="#cbd5e1" font-size="13" font-weight="800">階段 4 ‧ 靜態檢查建置</text>
+            <text x="935" y="74" text-anchor="middle" fill="#f8fafc" font-size="13">npx tsc --noEmit</text>
+            <text x="935" y="92" text-anchor="middle" fill="#cbd5e1" font-size="12">Vite 建置驗證零錯誤</text>
+
+            <!-- 往下轉折箭頭至階段 5 -->
+            <path d="M 935 102 L 935 156" stroke="#38bdf8" stroke-width="2.5" fill="none" marker-end="url(#arrow)" />
+
+            <!-- 下排（由右往左）：階段 5 -> 6 -> 7 -->
+            <rect x="825" y="162" width="220" height="82" rx="12" fill="#070f1e" stroke="#e11d48" stroke-width="2" />
+            <text x="935" y="190" text-anchor="middle" fill="#fb7185" font-size="13" font-weight="800">階段 5 ‧ 瀏覽器視覺驗收</text>
+            <text x="935" y="212" text-anchor="middle" fill="#f8fafc" font-size="13">抽檢 6 章節畫面截圖</text>
+            <text x="935" y="230" text-anchor="middle" fill="#cbd5e1" font-size="12">驗證 0 Error 與無重疊溢位</text>
+
+            <!-- 閉環修正箭頭：階段 5 -> 階段 3 -->
+            <path d="M 825 182 L 665 182 L 665 108" stroke="#e11d48" stroke-width="2" stroke-dasharray="6,4" fill="none" marker-end="url(#arrow-red)" />
+            <text x="742" y="174" text-anchor="middle" fill="#fb7185" font-size="11" font-weight="700">若發現跑版即微調</text>
+
+            <line x1="825" y1="215" x2="511" y2="215" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="285" y="162" width="220" height="82" rx="12" fill="#070f1e" stroke="#10b981" stroke-width="2" />
+            <text x="395" y="190" text-anchor="middle" fill="#10b981" font-size="13" font-weight="800">階段 6 ‧ 主動匯出 MP4</text>
+            <text x="395" y="212" text-anchor="middle" fill="#f8fafc" font-size="13">30 FPS 全片渲染 ＋ ffprobe</text>
+            <text x="395" y="230" text-anchor="middle" fill="#cbd5e1" font-size="12">確認 H.264 ＋ AAC 有聲同步</text>
+
+            <line x1="285" y1="203" x2="241" y2="203" stroke="#38bdf8" stroke-width="2.5" marker-end="url(#arrow)" />
+
+            <rect x="15" y="162" width="220" height="82" rx="12" fill="#070f1e" stroke="#f59e0b" stroke-width="2" />
+            <text x="125" y="190" text-anchor="middle" fill="#f59e0b" font-size="13" font-weight="800">階段 7 ‧ 時間戳記歸檔</text>
+            <text x="125" y="212" text-anchor="middle" fill="#f8fafc" font-size="13">統一 YYYY-MM-DD_HHMM 前綴</text>
+            <text x="125" y="230" text-anchor="middle" fill="#cbd5e1" font-size="12">交付全套 5 檔與即時預覽</text>
+          </svg>
+        </div>
+
+        <div class="stage-grid">
+          <div class="stage-card">
+            <span class="stage-badge">階段 1 ‧ 每日上午 09:00</span>
+            <h3>取得時間戳記與上網彙整新聞</h3>
+            <p>先取台北時間 <code>YYYY-MM-DD_HHMM</code>，搜尋近 24 小時台灣與全球四大領域焦點，核對具體數據後產出結構化 Markdown 綜合報告。</p>
+          </div>
+          <div class="stage-card">
+            <span class="stage-badge">階段 2 ‧ 語音與混音</span>
+            <h3>14 句播報稿 ＋ 90 秒旁白字幕</h3>
+            <p>執行 <code>generate_broadcast.py</code> 合成台灣女主播語音、生成 48kHz 新聞底樂並以 <code>-16 LUFS</code> 混音，自動產出 MP3、28 條 SRT 與 <code>newsTiming.ts</code>。</p>
+          </div>
+          <div class="stage-card">
+            <span class="stage-badge">階段 3 ‧ 動態圖表</span>
+            <h3>更新 1080×1920 場景與快照</h3>
+            <p>依當日數據繪製長條圖、時程軸、比例條與折線圖，套用 <code>textWrap</code> 與 <code>clip</code> 防跑版鐵則，並另存當日 <code>scene.tsx</code> 快照。</p>
+          </div>
+          <div class="stage-card">
+            <span class="stage-badge">階段 4 ‧ 靜態驗證</span>
+            <h3>型別檢查與 Vite 建置</h3>
+            <p>執行 <code>npx tsc --noEmit</code> 與 <code>npm run build</code>，確保 TypeScript 型別完全正確，且音訊資產成功被打包。</p>
+          </div>
+          <div class="stage-card">
+            <span class="stage-badge">階段 5 ‧ 視覺驗收</span>
+            <h3>瀏覽器多時間點截圖檢查</h3>
+            <p>開啟 <code>http://localhost:9000</code> 確認 Console 0 Error 與音訊波形完整，抽檢各章節畫面；若發現遮擋或溢位即修正複檢。</p>
+          </div>
+          <div class="stage-card">
+            <span class="stage-badge">階段 6 &amp; 7 ‧ 匯出與交付</span>
+            <h3>渲染 30 FPS 有聲 MP4 與歸檔</h3>
+            <p>於 Motion Canvas 觸發 30 FPS RENDER，經 <code>ffprobe</code> 雙重檢驗視訊與 AAC 音軌（缺音軌自動補混），統一加上日期時間前綴交付全套成果。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 四、9:16 直式畫面結構與六大章節 -->
+    <section>
+      <div class="section-header">
+        <span class="section-num">04</span>
+        <h2>9:16 直式電視台畫面配置與六大章節設計</h2>
+      </div>
+      <div class="panel layout-split">
+        <!-- 左側：9:16 版面安全區示意 SVG -->
+        <div class="svg-box" style="margin-bottom: 0;">
+          <svg viewBox="0 0 270 480" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="1080x1920 直式電視台安全區結構示意圖">
+            <rect x="4" y="4" width="262" height="472" rx="18" fill="#040914" stroke="#38bdf8" stroke-width="2" />
+            <!-- 頂部 LIVE 頭條列 -->
+            <rect x="16" y="16" width="238" height="24" rx="5" fill="#070f1e" stroke="#475569" stroke-width="1" />
+            <rect x="20" y="20" width="66" height="16" rx="3" fill="#e11d48" />
+            <text x="53" y="32" text-anchor="middle" fill="#ffffff" font-size="9" font-weight="800">LIVE 今日焦點</text>
+            <text x="205" y="31" text-anchor="middle" fill="#38bdf8" font-size="8" font-family="monospace">2026.11.30</text>
+            <!-- 四段進度條 -->
+            <rect x="16" y="46" width="56" height="16" rx="3" fill="#0a1931" stroke="#f59e0b" stroke-width="1" />
+            <rect x="76" y="46" width="56" height="16" rx="3" fill="#0a1931" stroke="#06b6d4" stroke-width="1" />
+            <rect x="136" y="46" width="56" height="16" rx="3" fill="#0a1931" stroke="#e11d48" stroke-width="1" />
+            <rect x="196" y="46" width="58" height="16" rx="3" fill="#0a1931" stroke="#10b981" stroke-width="1" />
+            <text x="44" y="57" text-anchor="middle" fill="#f8fafc" font-size="8">01 能源</text>
+            <text x="104" y="57" text-anchor="middle" fill="#f8fafc" font-size="8">02 AI</text>
+            <text x="164" y="57" text-anchor="middle" fill="#f8fafc" font-size="8">03 國際</text>
+            <text x="225" y="57" text-anchor="middle" fill="#f8fafc" font-size="8">04 金融</text>
+            <!-- 中央主視覺舞台 -->
+            <rect x="16" y="70" width="238" height="284" rx="10" fill="rgba(12,24,46,0.9)" stroke="#38bdf8" stroke-width="1" stroke-dasharray="4,3" />
+            <text x="135" y="102" text-anchor="middle" fill="#38bdf8" font-size="10" font-weight="800">中央主視覺舞台</text>
+            <text x="135" y="118" text-anchor="middle" fill="#94a3b8" font-size="8">y ∈ [-720, +450] ‧ 寬 960px</text>
+            <rect x="28" y="136" width="214" height="92" rx="8" fill="#070f1e" stroke="#06b6d4" stroke-width="1" />
+            <text x="135" y="186" text-anchor="middle" fill="#cbd5e1" font-size="10">動態圖表 / 時程軸 / 折線圖</text>
+            <rect x="28" y="238" width="102" height="98" rx="8" fill="#070f1e" stroke="#f59e0b" stroke-width="1" />
+            <rect x="140" y="238" width="102" height="98" rx="8" fill="#070f1e" stroke="#10b981" stroke-width="1" />
+            <text x="79" y="290" text-anchor="middle" fill="#cbd5e1" font-size="9">KPI 數據卡</text>
+            <text x="191" y="290" text-anchor="middle" fill="#cbd5e1" font-size="9">重點清單卡</text>
+            <!-- 同步字幕區 -->
+            <rect x="16" y="364" width="238" height="46" rx="8" fill="#070f1e" stroke="#64748b" stroke-width="1" />
+            <rect x="20" y="372" width="4" height="30" rx="2" fill="#e11d48" />
+            <text x="135" y="391" text-anchor="middle" fill="#f8fafc" font-size="10" font-weight="800">28 條對時同步字幕框</text>
+            <!-- 底部跑馬燈 -->
+            <rect x="4" y="418" width="262" height="24" fill="#030712" stroke="#334155" stroke-width="1" />
+            <rect x="4" y="418" width="58" height="24" fill="#e11d48" />
+            <text x="33" y="433" text-anchor="middle" fill="#ffffff" font-size="8" font-weight="800">快訊 FLASH</text>
+            <text x="164" y="433" text-anchor="middle" fill="#cbd5e1" font-size="8">三倍循環不露白跑馬燈文字...</text>
+            <!-- 總進度條與頁尾 -->
+            <rect x="16" y="450" width="238" height="4" rx="2" fill="#1e293b" />
+            <rect x="16" y="450" width="160" height="4" rx="2" fill="#38bdf8" />
+            <text x="135" y="467" text-anchor="middle" fill="#64748b" font-size="7">Motion Canvas Broadcast ‧ 9:16</text>
+          </svg>
+        </div>
+
+        <!-- 右側：六大章節實測內容 -->
+        <div class="chapter-list">
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--sky-blue);">Ch0 開場焦點（intro）</span>
+              <span class="chapter-time">0.00s ~ 5.92s (5.92s)</span>
+            </div>
+            <p class="chapter-desc">同心地球經緯雷達圓環旋轉展開，搭配主標題「全球與台灣焦點新聞報告」及四大焦點預告膠囊。</p>
+          </div>
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--amber-gold);">Ch1 台灣政經與能源（taiwan_energy）</span>
+              <span class="chapter-time">5.92s ~ 22.80s (16.88s)</span>
+            </div>
+            <p class="chapter-desc">公投第 22 案票數對決長條圖（突破 500 萬門檻高亮），搭配「年省 816 億元」動態計數與政院三原則卡片。</p>
+          </div>
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--tech-cyan);">Ch2 全球 AI 與科技監管（ai_tech）</span>
+              <span class="chapter-time">22.80s ~ 42.01s (19.21s)</span>
+            </div>
+            <p class="chapter-desc">黃仁勳 11/30、12/01、12/03 國會聽證兩階段動態垂直時程軸，接續展示 DSX POD 與台積電 9.9 兆元雙卡。</p>
+          </div>
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--news-red);">Ch3 國際地緣政治（geopolitics）</span>
+              <span class="chapter-time">42.01s ~ 61.00s (18.99s)</span>
+            </div>
+            <p class="chapter-desc">俄烏前線動態凍結條、西班牙人民黨與極右翼過半比例條（含 50% 過半門檻），以及中東與神舟 23 號雙快訊卡。</p>
+          </div>
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--emerald);">Ch4 全球金融市場（finance）</span>
+              <span class="chapter-time">61.00s ~ 79.81s (18.81s)</span>
+            </div>
+            <p class="chapter-desc">美國聯合富達銀行 $59 億美元微震警示卡、加密幣暴跌與南韓穩市提示，以及台股 43,500 點上升動態折線圖。</p>
+          </div>
+          <div class="chapter-item">
+            <div class="chapter-top">
+              <span class="chapter-title" style="color: var(--sky-blue);">Ch5 前瞻總結（outro）</span>
+              <span class="chapter-time">79.81s ~ 88.49s (8.68s)</span>
+            </div>
+            <p class="chapter-desc">彙整「算力政治合規風險」與「能源長期定價」兩大核心變數大卡，以「感謝收看」定格收播。</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 五、實測成品規格與長期自動化資產 -->
+    <section>
+      <div class="section-header">
+        <span class="section-num">05</span>
+        <h2>實測產出成果與自動化資產（以 2026-11-30 實測為例）</h2>
+      </div>
+      <div class="panel">
+        <p style="color: var(--text-secondary);">
+          每日產出之所有檔案均統一存於 <code>output/</code>，並強制加上當下台北時間戳記前綴（如 <code>2026-11-30_1027_</code>），避免覆蓋歷史資料，方便溯源與發佈：
+        </p>
+
+        <div class="asset-grid">
+          <div class="asset-box">
+            <h3>每日產出五大成品（實測數據）</h3>
+            <ul>
+              <li><strong>綜合新聞報告（.md）</strong>：約 6.9 KB，含總覽表、四大領域與前瞻分析。</li>
+              <li><strong>主播旁白混音（.mp3）</strong>：2.12 MB，88.51 秒、48kHz、192kbps 立體聲。</li>
+              <li><strong>標準同步字幕（.srt）</strong>：2.76 KB，UTF-8 共 28 條精準時間碼。</li>
+              <li><strong>動畫場景快照（.tsx）</strong>：完整保留當日 <code>scene.tsx</code> 程式碼。</li>
+              <li><strong>有聲成品影片（.mp4）</strong>：約 6.75 MB，<code>ffprobe</code> 實測為 <code>h264 1080×1920 30fps (88.57s)</code> ＋ <code>aac (88.49s)</code>。</li>
+            </ul>
+          </div>
+
+          <div class="asset-box">
+            <h3>已封裝之長期可重用資產</h3>
+            <ul>
+              <li><strong>全域固定技能</strong>：<code>daily-news-motion-canvas</code>（含 7 階段 <code>SKILL.md</code>、<code>scene-spec.md</code> 視覺規範、<code>generate_broadcast.py</code> 混音工具與 JSON 範本）。</li>
+              <li><strong>每日排程自動化</strong>：「每日焦點新聞報導自動生成」，設定於每日上午 <code>09:00（Asia/Taipei）</code> 自動喚起執行。</li>
+              <li><strong>即時互動預覽</strong>：<code>http://localhost:9000</code> Motion Canvas Studio 可隨時檢視波形、逐幀調整與匯出。</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <footer>
+      每日焦點新聞自動影音報導系統架構文件 ‧ 2026.11.30 ‧ Motion Canvas + Edge-TTS + FFmpeg Pipeline
+    </footer>
+  </main>
+</body>
+</html>
