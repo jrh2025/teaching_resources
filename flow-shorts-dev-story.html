@@ -1,0 +1,478 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>從零打造 1 分鐘爆款短影音全自動工廠｜Antigravity × Google Flow 開發實錄</title>
+  <style>
+    :root {
+      --bg: #0b0e14;
+      --surface: #131822;
+      --surface-2: #1a2130;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #eef2f8;
+      --muted: #9aa7bd;
+      --gold: #ffd166;
+      --amber: #f4c430;
+      --cyan: #00f5d4;
+      --accent: #38bdf8;
+      --green: #39ff14;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Noto Sans TC", "Microsoft JhengHei", system-ui, -apple-system, sans-serif;
+      background: radial-gradient(circle at 15% 0%, rgba(0, 245, 212, 0.08), transparent 40%),
+                  radial-gradient(circle at 85% 15%, rgba(255, 209, 102, 0.09), transparent 45%),
+                  var(--bg);
+      color: var(--text);
+      line-height: 1.75;
+    }
+    .container {
+      max-width: 1120px;
+      margin: 0 auto;
+      padding: 40px 24px 80px;
+    }
+    .hero {
+      background: linear-gradient(135deg, rgba(26, 33, 48, 0.92), rgba(15, 20, 30, 0.95));
+      border: 1px solid var(--border);
+      border-radius: 24px;
+      padding: 42px 36px;
+      margin-bottom: 36px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45);
+    }
+    .badge-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-bottom: 18px;
+    }
+    .badge {
+      font-size: 13px;
+      font-weight: 600;
+      padding: 5px 12px;
+      border-radius: 999px;
+      background: rgba(255, 209, 102, 0.14);
+      color: var(--gold);
+      border: 1px solid rgba(255, 209, 102, 0.3);
+    }
+    .badge.cyan {
+      background: rgba(0, 245, 212, 0.12);
+      color: var(--cyan);
+      border-color: rgba(0, 245, 212, 0.28);
+    }
+    h1 {
+      margin: 0 0 14px;
+      font-size: clamp(26px, 3.6vw, 40px);
+      line-height: 1.3;
+      letter-spacing: -0.01em;
+    }
+    .subtitle {
+      margin: 0;
+      color: var(--muted);
+      font-size: 17px;
+      max-width: 820px;
+    }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 14px;
+      margin-top: 28px;
+    }
+    .kpi {
+      background: rgba(11, 14, 20, 0.55);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 16px 18px;
+    }
+    .kpi .num {
+      font-size: 26px;
+      font-weight: 800;
+      color: var(--gold);
+      line-height: 1.2;
+    }
+    .kpi .label {
+      font-size: 13px;
+      color: var(--muted);
+      margin-top: 4px;
+    }
+    h2 {
+      font-size: 24px;
+      margin: 44px 0 18px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      border-left: 4px solid var(--gold);
+      padding-left: 14px;
+    }
+    .card-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+      gap: 18px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px 24px;
+    }
+    .card h3 {
+      margin: 0 0 10px;
+      font-size: 18px;
+      color: var(--gold);
+    }
+    .card.cyan-title h3 { color: var(--cyan); }
+    .card p, .card li {
+      color: #d6deeb;
+      font-size: 15px;
+      margin: 6px 0;
+    }
+    .flow-diagram {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      padding: 26px;
+      overflow-x: auto;
+    }
+    .pipe-steps {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+      gap: 12px;
+      align-items: stretch;
+    }
+    .pipe-node {
+      background: var(--surface-2);
+      border: 1px solid rgba(56, 189, 248, 0.25);
+      border-radius: 14px;
+      padding: 14px;
+      position: relative;
+    }
+    .pipe-node .step-tag {
+      font-size: 12px;
+      color: var(--cyan);
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+    .pipe-node .title {
+      font-weight: 700;
+      font-size: 15px;
+      margin-bottom: 6px;
+    }
+    .pipe-node .desc {
+      font-size: 13px;
+      color: var(--muted);
+      line-height: 1.5;
+    }
+    .timeline {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .act {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 22px;
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 16px;
+      align-items: start;
+    }
+    .act-num {
+      background: rgba(255, 209, 102, 0.12);
+      color: var(--gold);
+      border: 1px solid rgba(255, 209, 102, 0.28);
+      border-radius: 10px;
+      padding: 6px 10px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 14px;
+    }
+    .act h4 {
+      margin: 0 0 6px;
+      font-size: 17px;
+      color: #fff;
+    }
+    .act p {
+      margin: 0;
+      font-size: 14.5px;
+      color: #cfd8e8;
+    }
+    .showcase-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(440px, 1fr));
+      gap: 22px;
+    }
+    .ep-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 20px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .ep-card img {
+      width: 100%;
+      height: auto;
+      display: block;
+      border-bottom: 1px solid var(--border);
+    }
+    .ep-body {
+      padding: 20px 22px;
+    }
+    .ep-body h3 {
+      margin: 0 0 8px;
+      font-size: 18px;
+      color: var(--gold);
+    }
+    .meta-pills {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin: 10px 0 12px;
+    }
+    .pill {
+      font-size: 12.5px;
+      padding: 3px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: #d6e0f0;
+    }
+    .takeaways {
+      background: linear-gradient(135deg, rgba(255, 209, 102, 0.08), rgba(0, 245, 212, 0.06));
+      border: 1px solid rgba(255, 209, 102, 0.25);
+      border-radius: 20px;
+      padding: 26px 28px;
+      margin-top: 32px;
+    }
+    .takeaways h3 {
+      margin-top: 0;
+      color: var(--gold);
+      font-size: 20px;
+    }
+    code {
+      background: rgba(255, 255, 255, 0.08);
+      padding: 2px 6px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: var(--cyan);
+    }
+    footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 13px;
+      margin-top: 48px;
+      padding-top: 20px;
+      border-top: 1px solid var(--border);
+    }
+    @media (max-width: 680px) {
+      .act { grid-template-columns: 1fr; }
+      .showcase-grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <section class="hero">
+      <div class="badge-row">
+        <span class="badge">Google Antigravity 雙階段模型協作</span>
+        <span class="badge cyan">Ego Lite × Google Flow PRO</span>
+        <span class="badge">純原生台灣語音 × FFmpeg 電影後期</span>
+      </div>
+      <h1>從零打造「1 分鐘爆款短影音全自動工廠」</h1>
+      <p class="subtitle">
+        只靠自然語言對話與架構討論，如何讓規劃模型、執行模型、獨立瀏覽器代理、雲端影音生成模型與本機聲學後期彼此分工，在兩天內從 0 建置到連續產出兩支電影級 1080×1920 直式短影音並封裝為可複用技能（Skill v2.0）。
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi">
+          <div class="num">96 點 / 集</div>
+          <div class="label">方案 B 混合策略（4 支動態影片＋4～5 張 0 點圖像）</div>
+        </div>
+        <div class="kpi">
+          <div class="num">1080×1920</div>
+          <div class="label">30 fps・61～65 秒・-14 LUFS 廣播響度</div>
+        </div>
+        <div class="kpi">
+          <div class="num">6 套配樂</div>
+          <div class="label">Python NumPy/SciPy 本地原創 48kHz 零版權底樂</div>
+        </div>
+        <div class="kpi">
+          <div class="num">v2.0 技能</div>
+          <div class="label">雙全域路徑封裝＋6 宮格審片強制把關</div>
+        </div>
+      </div>
+    </section>
+
+    <h2>一、AI 模型與代理如何分工？</h2>
+    <div class="card-grid">
+      <div class="card">
+        <h3>1. 規劃模型（Gemini 4 Neon High）</h3>
+        <p>扮演「總導演兼系統架構師」。負責環境盤點、先提藍圖再請創作者拍板、即時聯網查證新聞與論文 DOI、撰寫黃金前 3 秒分鏡與雙標題社群貼文，並在執行階段定期審查與診斷異常根因。</p>
+      </div>
+      <div class="card cyan-title">
+        <h3>2. 執行模型（Execution Model）</h3>
+        <p>扮演「全端製作工程師」。依核定計畫撰寫 Python／Node.js 腳本、跑通 FFmpeg 複雜濾鏡與 <code>ffprobe</code> 質檢、操作瀏覽器並回報截圖；遇到預期外錯誤連續失敗兩次立即交回規劃模型，避免盲目重試浪費額度。</p>
+      </div>
+      <div class="card">
+        <h3>3. Ego Lite（ego-browser 0.6.4.23）</h3>
+        <p>扮演「不搶焦點的瀏覽器操作手」。在獨立 TaskSpace 中操作 <code>flow.google.com</code>，遇到 Google 登入時呼叫 <code>task.handOff()</code> 交給人類安全登入，平時精準切換 9:16、<code>x 1</code> 與下載媒體。</p>
+      </div>
+      <div class="card cyan-title">
+        <h3>4. Google Flow PRO 生成模型</h3>
+        <p>扮演「視覺攝影與美術組」。影片採用最新旗艦 <code>Omni 1.2 Flash</code>（720p・8 秒・9:16，24 點/支），圖像採用 <code>Nano Banana 2.1</code>（9:16，PRO 方案 <strong>0 點/張</strong>），兼顧視覺衝擊與點數成本。</p>
+      </div>
+      <div class="card">
+        <h3>5. 台灣 Neural TTS＋自動備援</h3>
+        <p>使用 <code>edge-tts 7.4.1</code> 純原生台灣腔（曉雨、曉臻、雲哲），堅持零變調無機械音，內建句間冷卻與全集一致備援切換，先配音再鎖定分鏡時間軸。</p>
+      </div>
+      <div class="card cyan-title">
+        <h3>6. 本機 Python＋FFmpeg 電影後期</h3>
+        <p>Python 本地合成 6 套 48kHz 原創鋼琴／電影／賽博底樂，FFmpeg 執行 2 倍超取樣運鏡、<code>xfade</code> 轉場、錄音室人聲 EQ、Sidechain 閃避、上下微暗角、6px 進度條與無底色彈跳字幕。</p>
+      </div>
+    </div>
+
+    <h2>二、一條龍自動化工作管線</h2>
+    <div class="flow-diagram">
+      <div class="pipe-steps">
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 01</div>
+          <div class="title">4 維選題與防重複</div>
+          <div class="desc">聯網搜題＋時效/反差/視覺/留言評分，過濾政治宗教與歷史重複。</div>
+        </div>
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 02</div>
+          <div class="title">黃金 3 秒分鏡腳本</div>
+          <div class="desc">設計 8～9 鏡、區分口播詞與高亮字幕，套用全片畫風錨點。</div>
+        </div>
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 03</div>
+          <div class="title">先配音定時間軸</div>
+          <div class="desc">先合成台灣語音確保 55～65 秒再動用 Flow，零點數浪費。</div>
+        </div>
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 04</div>
+          <div class="title">Flow 混合生成</div>
+          <div class="desc">4 支動態影片＋4～5 張 0 點圖，支援斷點續傳與前後點數結算。</div>
+        </div>
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 05</div>
+          <div class="title">電影級精裝剪輯</div>
+          <div class="desc">微暗角＋進度條＋無底色主題＋彈跳字幕＋-14 LUFS 母帶＋6 宮格審片。</div>
+        </div>
+        <div class="pipe-node">
+          <div class="step-tag">STAGE 06</div>
+          <div class="title">貼文入庫與預檢</div>
+          <div class="desc">輸出雙標題社群貼文與權威來源、寫入歷史庫、支援 Shorts/Reels 預檢。</div>
+        </div>
+      </div>
+    </div>
+
+    <h2>三、真實對話與迭代現場（8 幕演化紀實）</h2>
+    <div class="timeline">
+      <div class="act">
+        <div class="act-num">第 1 幕</div>
+        <div>
+          <h4>環境健檢與修復失效連結</h4>
+          <p>從「確認能否透過 ego-lite 操作 flow.google.com」出發，揪出舊版遺留的 Windows Junction 失效問題並重建指向 <code>Current (0.6.4.23)</code>，打通 CLI 與全域 Skill 探索路徑。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 2 幕</div>
+        <div>
+          <h4>先討論定案再動工：五大核心偏好確立</h4>
+          <p>先盤點工具並提出架構與 5 個關鍵抉擇，拍板：多元主題不碰政治宗教、採方案 B 混合省點並回報花費、全自動一條龍、本地合法免版權音樂、封裝 Skill 並預留自動發佈介面。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 3 幕</div>
+        <div>
+          <h4>零耗點唯讀探勘 × 人機安全交接</h4>
+          <p>嚴禁點擊生成鈕，先用 <code>handOff()</code> 請使用者親自登入 Google，登入後實測真實 DOM：發現「Flow 代理」開關、<code>Nano Banana 2.1</code> 圖片 0 點、旗艦 <code>Omni 1.2 Flash</code> 影片 24 點/支。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 4 幕</div>
+        <div>
+          <h4>第 1 集實戰抓蟲：絕不重按生成浪費點數</h4>
+          <p>開拍《普林斯頓活體大腦電腦》時，遇到左側導覽列撞名與影片縮圖誤抓。我們守住不重按生成原則，從既有專案直接取回真實 MP4，並將縮圖識別改用精準 <code>alt</code> 屬性，實耗準確為 96 點。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 5 幕</div>
+        <div>
+          <h4>審片即時微調：主題放大永久置頂＋字幕上移</h4>
+          <p>依據審片回饋，替管線加入 <code>--subs-only</code> 與 <code>--reuse-render</code>，零額外點數沿用剪輯檔重新燒錄 92px 永久主題與 86px 上移字幕。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 6 幕</div>
+        <div>
+          <h4>美學與行銷補完：無底色標題＋社群貼文＋參考來源</h4>
+          <p>設定自下集起取消主題黑底框改用粗黑描邊陰影（<code>BorderStyle=1</code>），並補上 *Nature Electronics* 論文 DOI 與自動複製 <code>_post.md</code> 機制。</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 7 幕</div>
+        <div>
+          <h4>電影紀錄片級大升級 × 《巴菲特辭世》實戰</h4>
+          <p>新增「經典傳記電影風」與 48kHz 大鋼琴弦樂配樂、錄音室人聲 EQ、上下漸層微暗角、6px 暖金進度條與彈跳字幕；更在微軟雲端單一聲線不穩時透過診斷自動切換穩定台灣曉雨聲線，9 鏡一次過審完成！</p>
+        </div>
+      </div>
+      <div class="act">
+        <div class="act-num">第 8 幕</div>
+        <div>
+          <h4>知識沉澱：固化為 v2.0 雙全域技能</h4>
+          <p>將品質檢核紅線、聲線字數對照表與人物象徵視覺指引寫進 <code>flow-shorts-studio</code> v2.0，同步至 Antigravity 與 Gemini CLI 全域路徑，隨時一句話開拍下一集。</p>
+        </div>
+      </div>
+    </div>
+
+    <h2>四、兩代實戰成片與視覺進化對照</h2>
+    <div class="showcase-grid">
+      <article class="ep-card">
+        <img src="../output/2026-12-02_1543_living_brain_computer_preview.png" alt="第1集 6宮格預覽圖" />
+        <div class="ep-body">
+          <h3>第 1 集｜活體大腦變電腦！普林斯頓 3D 生物晶片</h3>
+          <div class="meta-pills">
+            <span class="pill">賽道：科技 AI</span>
+            <span class="pill">風格：賽博科幻未來</span>
+            <span class="pill">聲線：台灣曉臻 +8%</span>
+            <span class="pill">片長：64.77 秒</span>
+            <span class="pill">花費：96 點</span>
+          </div>
+          <p>驗證整條管線從聯網選題、Flow 混合生成到 FFmpeg 混音燒錄可行，並完成主題放大置頂與字幕上移首輪優化。</p>
+        </div>
+      </article>
+
+      <article class="ep-card">
+        <img src="../output/2026-12-03_1006_warren_buffett_tribute_preview.png" alt="第2集 6宮格預覽圖" />
+        <div class="ep-body">
+          <h3>第 2 集｜股神巴菲特 96 歲辭世！他用一生教會世界的 3 件事</h3>
+          <div class="meta-pills">
+            <span class="pill">賽道：熱門焦點</span>
+            <span class="pill">風格：經典傳記電影風</span>
+            <span class="pill">聲線：台灣曉雨 +8%</span>
+            <span class="pill">片長：63.11 秒</span>
+            <span class="pill">花費：96 點</span>
+          </div>
+          <p>全面套用 v2.0 精裝規格：無底色永久置頂主題＋上下電影漸層微暗角＋底部 6px 暖金進度條＋彈跳字幕＋48kHz 大鋼琴弦樂與雙標題權威貼文。</p>
+        </div>
+      </article>
+    </div>
+
+    <section class="takeaways">
+      <h3>給好友的 3 個 AI 自動化實戰關鍵心得</h3>
+      <ul>
+        <li><strong>音畫驅動（Audio-First）是省錢又對拍的靈魂</strong>：先合成配音取得精準時間軸，再讓視覺去對齊聲音，永遠不會超時或浪費生成點數。</li>
+        <li><strong>規劃與執行分離＋兩次失敗就回頭</strong>：強模型專心架構、編劇與診斷，執行模型專心落地；卡關兩次不硬撞，才能穩定完成長流程。</li>
+        <li><strong>把每一次視覺回饋都固化進 Skill</strong>：人機協作最迷人的地方，是把主觀美感（微暗角、無底色標題、進度條、鋼琴配樂）變成下一次自動執行的標準配備。</li>
+      </ul>
+    </section>
+
+    <footer>
+      Generated &amp; verified in <code>C:\Users\USER\Flow</code> · 2026-12-03 · Flow Shorts Studio v2.0
+    </footer>
+  </div>
+</body>
+</html>
